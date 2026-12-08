@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 0.3.1 – 2026-12-08
+
+* Audio wird nicht mehr zusätzlich im Zwischenspeicher der Home-Assistant-Sprachausgabe (`/config/tts`) abgelegt – die Datei liegt nur noch einmal in `/config/tango_nikki/audio/`.
+
 ## 0.3.0 – 2026-12-08
 
 * **Aussprache als Audiodatei** – wie bei Anki-Decks, WaniKani und Duolingo: Der Baustein liefert unter `/api/tango_nikki/audio?t=<Lesung>` eine fertige Audiodatei. Sie wird beim ersten Abruf einmal über die Sprachausgabe von Home Assistant erzeugt (z. B. Google Translate TTS) und in `/config/tango_nikki/audio/` gespeichert; danach kommt sie direkt aus der Datei und darf im Browser dauerhaft zwischengespeichert werden.

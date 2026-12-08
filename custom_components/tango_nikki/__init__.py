@@ -95,7 +95,7 @@ def _make_tts_provider(hass: HomeAssistant, configured: str | None):
     async def _generate(engine: str, language: str, text: str) -> tuple[bytes, str]:
         from homeassistant.components import tts  # erst hier: tts muss beim Start nicht geladen sein
 
-        media_id = tts.generate_media_source_id(hass, text, engine=engine, language=language, cache=True)
+        media_id = tts.generate_media_source_id(hass, text, engine=engine, language=language, cache=False)
         ext, data = await tts.async_get_media_source_audio(hass, media_id)
         return data, ext
 
