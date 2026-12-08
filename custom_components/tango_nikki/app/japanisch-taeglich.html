@@ -83,6 +83,10 @@ body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Zen Kaku 
 .decks small{display:block;color:var(--soft);font-size:13px}
 .set{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:15px}
 .set select{font-size:16px}
+.sstat{font-size:14px;color:var(--soft);margin:0 0 10px}
+.sform{display:grid;gap:8px}
+.sform .input{font-size:16px}
+.srow{display:flex;gap:8px;flex-wrap:wrap}
 footer{margin-top:28px;font-size:13px;color:var(--soft);line-height:1.5}
 footer a{color:inherit}
 .ver{text-align:right;opacity:.7;margin-top:6px}
@@ -98,10 +102,26 @@ footer a{color:inherit}
     <p class="set" id="voiceNote" style="color:var(--soft);font-size:13px;margin-top:6px" hidden></p>
   </section>
 
+  <section class="panel" id="syncBox" hidden>
+    <h3>Speicher auf dem Home Assistant</h3>
+    <p class="sstat" id="syncStat"></p>
+    <form id="loginF" class="sform" hidden>
+      <input class="input input-bordered" id="lName" placeholder="Name" autocomplete="username" required>
+      <input class="input input-bordered" id="lCode" type="password" placeholder="Zugangscode" autocomplete="current-password" required>
+      <input class="input input-bordered" id="lInv" type="password" placeholder="Einladungscode (nur beim ersten Mal)" hidden>
+      <div class="srow"><button class="btn btn-sm" id="bLogin" type="submit">Anmelden</button>
+      <button class="btn btn-sm btn-ghost" id="bFirst" type="button">Erstes Mal? Zugang anlegen</button></div>
+    </form>
+    <div id="inBox" class="srow" hidden>
+      <button class="btn btn-sm" id="bSync" type="button">Jetzt abgleichen</button>
+      <button class="btn btn-sm btn-ghost" id="bOut" type="button">Auf diesem Gerät abmelden</button>
+    </div>
+  </section>
+
   <footer>
     Wortschatz JLPT N5 aus <a href="https://github.com/jamsinclair/open-anki-jlpt-decks">Open Anki JLPT Decks</a> (MIT-Lizenz, Daten ursprünglich von tanos.co.uk); Bedeutungen dort noch auf Englisch.
     Dein Fortschritt wird in diesem Browser gespeichert.
-    <div class="ver">v0.3 · Symbole</div>
+    <div class="ver">v0.4 · Abgleich</div>
   </footer>
 </div>
 
@@ -127,7 +147,7 @@ const OWN = [
 ];
 const DECKS = {
   own:{name:"Unsere Wörter",desc:"Aus unseren Gesprächen und deinen Anime",cards:OWN.map((w,i)=>({id:"own:"+w[0],k:w[0],r:w[1],m:w[2],e:w[3]||""}))},
-  n5:{name:"Grundwortschatz JLPT N5",desc:N5.length+" Wörter, Bedeutung auf Englisch",cards:N5.map((w,i)=>({id:"n5:"+i,k:w[0],r:w[1],m:w[2]}))}
+  n5:{name:"Grundwortschatz JLPT N5",desc:N5.length+" Wörter, Bedeutung auf Englisch",cards:N5.map((w,i)=>({id:"n5:"+w[0]+"|"+w[1],k:w[0],r:w[1],m:w[2]}))}
 };
 const GOAL = 5, INT = [1,3,7,14,30,60], KEY = "jp-taeglich-v1";
 
@@ -179,10 +199,19 @@ const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const today=()=>ymd(new Date());
 const addDays=(s,n)=>{const [y,m,d]=s.split("-").map(Number);return ymd(new Date(y,m-1,d+n))};
 let S;
+const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
 function load(){
   try{S=JSON.parse(localStorage.getItem(KEY))||null}catch(e){S=null}
-  S=Object.assign({cards:{},days:{},newDay:{},on:{own:true,n5:true},newLim:5,auto:false},S||{});
+  S=Object.assign({cards:{},days:{},newDay:{},on:{own:true,n5:true},newLim:5,auto:false,setT:0,sync:null},S||{});
+  if(!S.dev)S.dev="d"+Math.random().toString(36).slice(2,10);
+  // alte Kennungen n5:<Nummer> umstellen
+  for(const id of Object.keys(S.cards)){const m=/^n5:(\d+)$/.exec(id);
+    if(m){const w=N5[+m[1]];if(w)S.cards["n5:"+w[0]+"|"+w[1]]=S.cards[id];delete S.cards[id]}}
+  // Tageszähler je Gerät
+  for(const o of [S.days,S.newDay])for(const d of Object.keys(o))if(typeof o[d]==="number")o[d]={[S.dev]:o[d]};
 }
+const cnt=(o,d)=>{const x=o[d];if(!x)return 0;let n=0;for(const v of Object.values(x))n+=v;return n};
+const bump=(o,d)=>{o[d]=o[d]||{};o[d][S.dev]=(o[d][S.dev]||0)+1};
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* ---------- Warteschlange ---------- */
@@ -197,19 +226,20 @@ function buildQueue(extraNew=0){
     }
   }
   due.sort((a,b)=>a[0]<b[0]?-1:1);
-  const newUsed=S.newDay[t]||0;
+  const newUsed=cnt(S.newDay,t);
   const nNew=Math.max(0,S.newLim-newUsed)+extraNew;
   queue=due.map(x=>x[1]).concat(fresh.slice(0,nNew));
 }
 function answer(ok){
   if(!cur)return;
   const t=today(),st=S.cards[cur.id];
-  if(!st)S.newDay[t]=(S.newDay[t]||0)+1;
+  if(!st)bump(S.newDay,t);
   let b=st?st.b:0;
-  if(ok){b=Math.min(b+1,INT.length);S.cards[cur.id]={b,due:addDays(t,INT[b-1])}}
-  else{S.cards[cur.id]={b:0,due:addDays(t,1)};if(!cur.again)queue.push(Object.assign({},cur,{again:true}))}
-  S.days[t]=(S.days[t]||0)+1;
-  save();next();
+  const now=Date.now();
+  if(ok){b=Math.min(b+1,INT.length);S.cards[cur.id]={b,due:addDays(t,INT[b-1]),t:now}}
+  else{S.cards[cur.id]={b:0,due:addDays(t,1),t:now};if(!cur.again)queue.push(Object.assign({},cur,{again:true}))}
+  bump(S.days,t);
+  save();next();syncSoon();
 }
 
 /* ---------- Anzeige ---------- */
@@ -217,12 +247,12 @@ const $=id=>document.getElementById(id);
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function streak(){
   let n=0,d=today();
-  if((S.days[d]||0)<GOAL)d=addDays(d,-1);
-  while((S.days[d]||0)>=GOAL){n++;d=addDays(d,-1)}
+  if(cnt(S.days,d)<GOAL)d=addDays(d,-1);
+  while(cnt(S.days,d)>=GOAL){n++;d=addDays(d,-1)}
   return n;
 }
 function header(){
-  const done=S.days[today()]||0;
+  const done=cnt(S.days,today());
   $("goalTxt").textContent="Heute: "+Math.min(done,GOAL)+" von "+GOAL+" Karten"+(done>GOAL?" (+"+(done-GOAL)+")":"");
   $("goalBar").style.width=Math.min(100,done/GOAL*100)+"%";
   $("queueTxt").textContent=queue.length?queue.length+" offen":"";
@@ -234,7 +264,7 @@ function next(){
 function render(){
   header();
   const st=$("stage");st.replaceChildren();
-  const done=S.days[today()]||0;
+  const done=cnt(S.days,today());
   if(!cur){
     $("acts").hidden=true;$("keys").hidden=true;
     const box=el("div","card done");box.style.cursor="default";
@@ -273,14 +303,14 @@ function decksUI(){
     const lab=el("label");const txt=el("span",null,d.name);
     txt.append(el("small",null,d.desc+" · "+learned+" begonnen"));
     const cb=el("input","toggle toggle-sm");cb.type="checkbox";cb.checked=!!S.on[key];
-    cb.onchange=()=>{S.on[key]=cb.checked;save();buildQueue();next()};
+    cb.onchange=()=>{S.on[key]=cb.checked;S.setT=Date.now();save();syncSoon();buildQueue();next()};
     lab.append(txt,cb);box.append(lab);
   }
 }
 
 $("bYes").onclick=()=>{answer(true);decksUI()};
 $("bNo").onclick=()=>{answer(false);decksUI()};
-$("newLim").onchange=e=>{S.newLim=+e.target.value;save();buildQueue();next()};
+$("newLim").onchange=e=>{S.newLim=+e.target.value;S.setT=Date.now();save();syncSoon();buildQueue();next()};
 document.addEventListener("keydown",e=>{
   if(e.target.tagName==="SELECT")return;
   if((e.key===" "||e.key==="Enter")&&cur&&!shown&&e.target.tagName!=="BUTTON"){e.preventDefault();reveal()}
@@ -289,9 +319,100 @@ document.addEventListener("keydown",e=>{
   else if(shown&&e.key==="2"){answer(true);decksUI()}
 });
 
+/* ---------- Abgleich mit dem Home Assistant ---------- */
+const API="/api/tango_nikki";
+let syncBusy=false,syncTimer=null,serverOk=false;
+async function api(path,body){
+  const r=await fetch(API+path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,cache:"no-store"});
+  let j={};try{j=await r.json()}catch(e){}
+  j.status=r.status;return j;
+}
+function exportData(){return{app:"japanisch-taeglich",v:1,cards:S.cards,days:S.days,newDay:S.newDay,settings:{on:S.on,newLim:S.newLim,auto:S.auto,t:S.setT}}}
+const isObj=x=>x&&typeof x==="object"&&!Array.isArray(x);
+function mergeIn(d){
+  if(!isObj(d)||d.app!=="japanisch-taeglich")return false;
+  let ch=false;
+  if(isObj(d.cards))for(const [id,v] of Object.entries(d.cards)){
+    if(typeof id!=="string"||id.length>120||!isObj(v))continue;
+    const b=v.b,t=v.t||0;
+    if(!Number.isInteger(b)||b<0||b>INT.length||!DATE_RE.test(v.due)||typeof t!=="number")continue;
+    const l=S.cards[id];
+    if(!l||t>(l.t||0)){S.cards[id]={b,due:v.due,t};ch=true}
+  }
+  for(const k of ["days","newDay"])if(isObj(d[k]))for(const [day,devs] of Object.entries(d[k])){
+    if(!DATE_RE.test(day)||!isObj(devs))continue;
+    for(const [dev,n] of Object.entries(devs)){
+      if(!Number.isInteger(n)||n<0||n>100000||dev.length>20)continue;
+      S[k][day]=S[k][day]||{};
+      if(n>(S[k][day][dev]||0)){S[k][day][dev]=n;ch=true}
+    }
+  }
+  const st=d.settings;
+  if(isObj(st)&&typeof st.t==="number"&&st.t>S.setT){
+    if(isObj(st.on))S.on={own:st.on.own!==false,n5:st.on.n5!==false};
+    if([3,5,8,10].includes(st.newLim))S.newLim=st.newLim;
+    S.auto=st.auto===true;S.setT=st.t;ch=true;
+    $("newLim").value=String(S.newLim);$("autoSpk").checked=S.auto;
+  }
+  return ch;
+}
+function setStat(t){$("syncStat").textContent=t}
+function syncUI(){
+  if(!serverOk)return;
+  $("syncBox").hidden=false;
+  const inn=!!(S.sync&&S.sync.name);
+  $("loginF").hidden=inn;$("inBox").hidden=!inn;
+  if(!inn)setStat("Melde dich einmal an, dann ist dein Lernstand auf allen Geräten gleich.");
+}
+const hm=()=>{const d=new Date();return pad(d.getHours())+":"+pad(d.getMinutes())};
+async function syncNow(){
+  if(!serverOk||!S.sync||syncBusy)return;
+  syncBusy=true;setStat("Abgleich läuft …");
+  const who={name:S.sync.name,code:S.sync.code};
+  try{
+    let changed=false,ok=false;
+    for(let i=0;i<4&&!ok;i++){
+      const p=await api("/pull",Object.assign({},who,Number.isInteger(S.sync.rev)?{sinceRev:S.sync.rev}:{}));
+      if(!p.ok){throw p}
+      if(!p.unchanged&&p.data&&mergeIn(p.data))changed=true;
+      const u=await api("/push",Object.assign({},who,{baseRev:p.rev,data:exportData()}));
+      if(u.ok){S.sync.rev=u.rev;ok=true}
+      else if(u.code==="conflict"){S.sync.rev=null}
+      else throw u;
+    }
+    save();
+    if(changed){decksUI();if(!cur||!shown){buildQueue();next()}else header()}
+    setStat(ok?"Angemeldet als "+S.sync.name+" · abgeglichen um "+hm():"Abgleich nicht fertig geworden, versuche es gleich noch einmal.");
+  }catch(e){
+    if(e&&e.status===401){setStat("Name oder Zugangscode passen nicht mehr. Bitte neu anmelden.");S.sync=null;save();syncUI()}
+    else setStat((e&&e.error)||"Home Assistant gerade nicht erreichbar. Dein Stand bleibt hier gespeichert und wird später abgeglichen.");
+  }finally{syncBusy=false}
+}
+function syncSoon(){if(!serverOk||!S.sync)return;clearTimeout(syncTimer);syncTimer=setTimeout(syncNow,3000)}
+async function initSync(){
+  try{const p=await api("/ping");serverOk=!!(p.ok&&p.app==="tango-nikki-server")}catch(e){serverOk=false}
+  if(!serverOk)return;
+  syncUI();if(S.sync)syncNow();
+}
+$("bFirst").onclick=()=>{$("lInv").hidden=false;$("lInv").required=true;$("bLogin").textContent="Zugang anlegen";$("bFirst").hidden=true};
+$("loginF").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const name=$("lName").value.trim(),code=$("lCode").value,reg=!$("lInv").hidden;
+  setStat(reg?"Lege Zugang an …":"Melde an …");
+  try{
+    const r=reg?await api("/register",{name,code,invite:$("lInv").value}):await api("/login",{name,code});
+    if(!r.ok){setStat(r.error||"Das hat nicht geklappt.");return}
+    S.sync={name:r.person.name,code,rev:null};save();$("lCode").value="";$("lInv").value="";
+    syncUI();syncNow();
+  }catch(err){setStat("Home Assistant nicht erreichbar.")}
+});
+$("bSync").onclick=()=>syncNow();
+$("bOut").onclick=()=>{S.sync=null;save();syncUI()};
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncNow()});
+
 load();$("newLim").value=String(S.newLim);
-$("autoSpk").checked=!!S.auto;$("autoSpk").onchange=e=>{S.auto=e.target.checked;save()};
-buildQueue();decksUI();next();
+$("autoSpk").checked=!!S.auto;$("autoSpk").onchange=e=>{S.auto=e.target.checked;S.setT=Date.now();save();syncSoon()};
+buildQueue();decksUI();next();initSync();
 }
 </script>
 </body>

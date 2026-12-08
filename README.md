@@ -9,7 +9,7 @@ Gleiche Bauweise wie [Aiki-Nikki](https://github.com/Okami89AUT/Aiki-Nikki): Der
 * **Die App** `japanisch-taeglich.html`: tägliches Minimum von 5 Karten, Serienzähler, Vorlesen in japanischer Sprache, Symbole zur Bedeutung. Stapel: „Unsere Wörter“ und Grundwortschatz JLPT N5.
 * **Server-Baustein** („Custom Integration“) für Home Assistant: eine Datei je Person, Anmeldung mit Name und Zugangscode, Anlegen neuer Personen nur mit Einladungscode, Konflikterkennung, Tagessicherungen, Sperren gegen Raten von Zugangscodes. Läuft innerhalb von Home Assistant: kein Add-on, kein zweiter Port.
 
-**Stand 0.1.0:** Der Server-Baustein ist übernommen und getestet. Die App liegt bei, speichert aber noch nur im Browser. Der Abgleich mit dem Server folgt im nächsten Schritt.
+**Stand 0.2.0:** Server-Baustein und App mit Abgleich sind fertig. Eingerichtet für **eine Person** (mich); weitere Personen lassen sich später freigeben, indem man `max_persons` erhöht.
 
 ## Installation
 
@@ -26,11 +26,14 @@ Gleiche Bauweise wie [Aiki-Nikki](https://github.com/Okami89AUT/Aiki-Nikki): Der
    ```yaml
    tango_nikki:
      invite_code: !secret tango_invite_code
+     max_persons: 1          # nur ich; später erhöhen, um weitere Personen freizugeben
    ```
 
 5. Home Assistant neu starten.
 
 Die App ist danach unter `http://homeassistant.local:8123/japanisch` erreichbar (bzw. deine Adresse, aus dem Internet nur über **https**). Test des Servers: `…/api/tango_nikki/ping`.
+
+Beim ersten Öffnen unten bei „Speicher auf dem Home Assistant“ auf **Erstes Mal? Zugang anlegen** tippen: Name, Zugangscode und Einladungscode. Auf jedem weiteren Gerät nur noch mit Name und Zugangscode anmelden. Der Lernstand wird zusammengeführt, nicht überschrieben: je Karte gilt die neuere Antwort, die Tageszähler werden je Gerät gezählt und zusammengezählt.
 
 Die Schnittstelle ist dieselbe wie bei Aiki-Nikki ([Beschreibung dort](https://github.com/Okami89AUT/Aiki-Nikki/blob/main/docs/SCHNITTSTELLE.md)), nur unter `/api/tango_nikki/…`. Daten liegen in `/config/tango_nikki`.
 

@@ -1,5 +1,12 @@
 # Änderungsprotokoll
 
+## 0.2.0 – 2026-12-08
+
+* App v0.4: Abgleich mit dem Home Assistant. Einmal anmelden (oder Zugang mit Einladungscode anlegen), danach gleicht die App beim Öffnen und kurz nach jeder Antwort ab.
+* Zusammenführen statt Überschreiben: je Karte gewinnt die neuere Antwort, Tageszähler und neue Karten werden je Gerät gezählt, Einstellungen nach Zeitstempel.
+* Kennungen der N5-Karten auf Wort + Lesung umgestellt (alte Stände werden umgerechnet).
+* Ausgelegt auf eine Person: Anleitung mit `max_persons: 1`.
+
 ## 0.1.0 – 2026-12-08
 
 * Server-Baustein aus Aiki-Nikki 1.6.1 übernommen und umbenannt: Domain `tango_nikki`, Schnittstelle `/api/tango_nikki/…`, App-Seite `/japanisch`, Datenordner `/config/tango_nikki`, Einladungscode `tango_invite_code`. Alle 273 Server-Prüfungen grün.
