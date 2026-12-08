@@ -19,12 +19,14 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .api import PREFIX, ROUTES, Api
+from .audio import AUDIO_PATH, AudioService, AudioUnavailable
 from .const import (
     CONF_DATA_DIR,
     CONF_HISTORY_DAYS,
     CONF_INVITE_CODE,
     CONF_MAX_PERSONS,
     CONF_PAGE_FILE,
+    CONF_TTS_ENGINE,
     DEFAULT_DATA_DIRNAME,
     DEFAULT_HISTORY_DAYS,
     DEFAULT_MAX_PERSONS,
@@ -49,6 +51,7 @@ CONFIG_SCHEMA = vol.Schema(
                     vol.Optional(CONF_HISTORY_DAYS, default=DEFAULT_HISTORY_DAYS): vol.All(vol.Coerce(int), vol.Range(min=0, max=365)),
                     vol.Optional(CONF_DATA_DIR): cv.string,
                     vol.Optional(CONF_PAGE_FILE): cv.string,
+                    vol.Optional(CONF_TTS_ENGINE): cv.string,
                 }
             ),
         )
@@ -78,6 +81,61 @@ def _make_view(method: str, path: str, handler) -> type[HomeAssistantView]:
             "requires_auth": False,
             "cors_allowed": False,
             method.lower(): respond,
+        },
+    )
+
+
+_JA_LANGUAGES = ("ja", "ja-JP", "ja_JP")
+
+
+def _make_tts_provider(hass: HomeAssistant, configured: str | None):
+    """Erzeugt Audio über die Sprachausgabe von Home Assistant (tts). Ohne Einstellung: erste Engine, die Japanisch kann."""
+    chosen: dict[str, tuple[str, str]] = {}
+
+    async def _generate(engine: str, language: str, text: str) -> tuple[bytes, str]:
+        from homeassistant.components import tts  # erst hier: tts muss beim Start nicht geladen sein
+
+        media_id = tts.generate_media_source_id(hass, text, engine=engine, language=language, cache=True)
+        ext, data = await tts.async_get_media_source_audio(hass, media_id)
+        return data, ext
+
+    async def provide(text: str) -> tuple[bytes, str]:
+        if "tts" not in hass.config.components:
+            raise AudioUnavailable("Auf dem Home Assistant ist keine Sprachausgabe (tts) eingerichtet.")
+        if "x" in chosen:
+            engine, language = chosen["x"]
+            return await _generate(engine, language, text)
+        engines = [configured] if configured else sorted(hass.states.async_entity_ids("tts"))
+        last = None
+        for engine in engines:
+            for language in _JA_LANGUAGES:
+                try:
+                    result = await _generate(engine, language, text)
+                except Exception as err:  # noqa: BLE001 – nächste Engine/Sprache probieren
+                    last = err
+                    continue
+                chosen["x"] = (engine, language)
+                _LOGGER.info("Tango-Nikki: Aussprache kommt von %s (Sprache %s)", engine, language)
+                return result
+        _LOGGER.warning("Tango-Nikki: keine Sprachausgabe mit Japanisch gefunden (%s); letzte Meldung: %s", engines, last)
+        raise AudioUnavailable("Keine Sprachausgabe auf dem Home Assistant kann Japanisch. Tipp: Google Translate TTS einrichten.")
+
+    return provide
+
+
+def _make_audio_view(handler) -> type[HomeAssistantView]:
+    async def get(self, request):
+        return await handler(request)
+
+    return type(
+        "TangoNikkiAudioView",
+        (HomeAssistantView,),
+        {
+            "url": f"{PREFIX}/{AUDIO_PATH}",
+            "name": f"api:{DOMAIN}:{AUDIO_PATH}",
+            "requires_auth": False,
+            "cors_allowed": False,
+            "get": get,
         },
     )
 
@@ -129,6 +187,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     api = Api(store, invite_code=invite)
     for method, path, handler_name in ROUTES:
         hass.http.register_view(_make_view(method, path, getattr(api, handler_name)))
+    audio = AudioService(data_dir, _make_tts_provider(hass, conf.get(CONF_TTS_ENGINE)))
+    hass.http.register_view(_make_audio_view(audio.handle))
     page_file = resolve_page_path(hass.config.config_dir, conf.get(CONF_PAGE_FILE), package_dir)
     hass.http.register_view(_make_page_view(lambda: page_file))
 

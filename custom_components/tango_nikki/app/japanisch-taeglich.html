@@ -123,7 +123,7 @@ footer a{color:inherit}
   <footer>
     Wortschatz JLPT N5 aus <a href="https://github.com/jamsinclair/open-anki-jlpt-decks">Open Anki JLPT Decks</a> (MIT-Lizenz, Daten ursprünglich von tanos.co.uk); Bedeutungen dort noch auf Englisch.
     Dein Fortschritt wird in diesem Browser gespeichert.
-    <div class="ver">v0.4.2 · Abgleich</div>
+    <div class="ver">v0.5 · Aussprache</div>
   </footer>
 </div>
 
@@ -174,6 +174,7 @@ function romaji(s){
 }
 
 /* ---------- Vorlesen ---------- */
+var serverOk=false;
 let jaVoice=null;
 function pickVoice(){
   const n=document.getElementById("voiceNote");
@@ -192,7 +193,27 @@ function voiceHelp(){
   return "Bitte im Betriebssystem eine japanische Stimme installieren, oder Chrome bzw. Edge verwenden.";
 }
 function toast(t){const e=document.getElementById("toast");if(!e)return;e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},9000)}
+/* Aussprache: zuerst die Audiodatei vom Home Assistant (funktioniert in jedem Browser),
+   sonst die Sprachausgabe des Browsers als Ersatz. */
+let player=null;
+const audioUrl=t=>"/api/tango_nikki/audio?t="+encodeURIComponent(t);
 function speak(text){
+  if(typeof serverOk!=="undefined"&&serverOk){
+    try{
+      if(player)player.pause();
+      player=new Audio(audioUrl(text));
+      const p=player.play();
+      if(p&&p.catch)p.catch(()=>speakBrowser(text));
+      return;
+    }catch(e){}
+  }
+  speakBrowser(text);
+}
+function warmAudio(text){
+  if(typeof serverOk==="undefined"||!serverOk||!text)return;
+  try{fetch(audioUrl(text)).catch(()=>{})}catch(e){}
+}
+function speakBrowser(text){
   if(!("speechSynthesis" in window)){toast("Dieser Browser kann nicht vorlesen.");return}
   try{
     const ss=speechSynthesis;
@@ -311,6 +332,7 @@ function render(){
     card.append(back);
   }else card.append(el("div","hint","Tippen zum Aufdecken"));
   card.onclick=()=>reveal();
+  warmAudio(cur.r);
   st.append(card);
   if(done===GOAL-1&&!shown){}
 }
@@ -340,7 +362,7 @@ document.addEventListener("keydown",e=>{
 
 /* ---------- Abgleich mit dem Home Assistant ---------- */
 const API="/api/tango_nikki";
-let syncBusy=false,syncTimer=null,serverOk=false;
+let syncBusy=false,syncTimer=null;serverOk=false;
 async function api(path,body){
   const r=await fetch(API+path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,cache:"no-store"});
   let j={};try{j=await r.json()}catch(e){}
@@ -412,6 +434,7 @@ async function initSync(){
   try{const p=await api("/ping");serverOk=!!(p.ok&&p.app==="tango-nikki-server")}catch(e){serverOk=false}
   if(!serverOk)return;
   syncUI();if(S.sync)syncNow();
+  if(cur)warmAudio(cur.r);
 }
 $("bFirst").onclick=()=>{$("lInv").hidden=false;$("lInv").required=true;$("bLogin").textContent="Zugang anlegen";$("bFirst").hidden=true};
 $("loginF").addEventListener("submit",async e=>{

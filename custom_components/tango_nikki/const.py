@@ -1,7 +1,7 @@
 """Konstanten des Tango-Nikki-Bausteins."""
 
 DOMAIN = "tango_nikki"
-VERSION = "0.2.2"
+VERSION = "0.3.0"
 API_VERSION = 1
 APP_NAME = "tango-nikki-server"
 
@@ -11,6 +11,7 @@ CONF_MAX_PERSONS = "max_persons"
 CONF_HISTORY_DAYS = "history_days"
 CONF_DATA_DIR = "data_dir"
 CONF_PAGE_FILE = "page_file"
+CONF_TTS_ENGINE = "tts_engine"
 DEFAULT_MAX_PERSONS = 20
 DEFAULT_HISTORY_DAYS = 14
 DEFAULT_DATA_DIRNAME = "tango_nikki"

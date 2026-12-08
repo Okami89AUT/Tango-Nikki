@@ -9,7 +9,7 @@ Gleiche Bauweise wie [Aiki-Nikki](https://github.com/Okami89AUT/Aiki-Nikki): Der
 * **Die App** `japanisch-taeglich.html`: tägliches Minimum von 5 Karten, Serienzähler, Vorlesen in japanischer Sprache, Symbole zur Bedeutung. Stapel: „Unsere Wörter“ und Grundwortschatz JLPT N5.
 * **Server-Baustein** („Custom Integration“) für Home Assistant: eine Datei je Person, Anmeldung mit Name und Zugangscode, Anlegen neuer Personen nur mit Einladungscode, Konflikterkennung, Tagessicherungen, Sperren gegen Raten von Zugangscodes. Läuft innerhalb von Home Assistant: kein Add-on, kein zweiter Port.
 
-**Stand 0.2.0:** Server-Baustein und App mit Abgleich sind fertig. Eingerichtet für **eine Person** (mich); weitere Personen lassen sich später freigeben, indem man `max_persons` erhöht.
+**Stand 0.3.0:** Server-Baustein und App mit Abgleich sind fertig. Eingerichtet für **eine Person** (mich); weitere Personen lassen sich später freigeben, indem man `max_persons` erhöht.
 
 ## Installation
 
@@ -37,11 +37,21 @@ Beim ersten Öffnen unten bei „Speicher auf dem Home Assistant“ auf **Erstes
 
 Die Schnittstelle ist dieselbe wie bei Aiki-Nikki ([Beschreibung dort](https://github.com/Okami89AUT/Aiki-Nikki/blob/main/docs/SCHNITTSTELLE.md)), nur unter `/api/tango_nikki/…`. Daten liegen in `/config/tango_nikki`.
 
+## Aussprache
+
+Wie bei Anki-Decks, WaniKani oder Duolingo kommt die Aussprache als **fertige Audiodatei** und nicht von den Stimmen des Browsers. Damit klingt sie auf jedem Gerät gleich und funktioniert auch in Firefox.
+
+* Beim ersten Abruf eines Wortes erzeugt der Baustein die Datei über die **Sprachausgabe von Home Assistant** (z. B. *Google Translate TTS*, kann Japanisch) und legt sie in `/config/tango_nikki/audio/` ab. Jedes Wort wird nur einmal erzeugt.
+* Welche Sprachausgabe: ohne Einstellung die erste, die Japanisch kann; sonst `tts_engine: tts.<deine_engine>` unter `tango_nikki:`.
+* **Eigene Aufnahmen** (z. B. von einer Muttersprachlerin) haben Vorrang: als `/config/tango_nikki/audio/eigene/<Lesung in Kana>.mp3` ablegen, etwa `みず.mp3`.
+* Ist der Home Assistant nicht erreichbar, liest die App mit der Stimme des Browsers vor, sofern eine japanische installiert ist.
+
 ## Für Entwickler
 
 ```
 pip install aiohttp pyyaml
 python tests/test_server.py
+python tests/test_audio.py
 ```
 
 ## Quellen und Lizenz
