@@ -123,7 +123,7 @@ footer a{color:inherit}
   <footer>
     Wortschatz JLPT N5 aus <a href="https://github.com/jamsinclair/open-anki-jlpt-decks">Open Anki JLPT Decks</a> (MIT-Lizenz, Daten ursprünglich von tanos.co.uk); Bedeutungen dort noch auf Englisch.
     Dein Fortschritt wird in diesem Browser gespeichert.
-    <div class="ver">v0.4.1 · Abgleich</div>
+    <div class="ver">v0.4.2 · Abgleich</div>
   </footer>
 </div>
 
@@ -182,9 +182,16 @@ function pickVoice(){
   const v=all.filter(x=>/^ja/i.test(x.lang));
   jaVoice=v.find(x=>/Kyoko|Otoya|O-ren|Google/i.test(x.name))||v[0]||null;
   if(n){n.hidden=!(all.length&&!jaVoice);
-    n.textContent="Keine japanische Stimme gefunden. Am iPhone: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Japanisch.";}
+    n.textContent="Keine japanische Stimme gefunden. "+voiceHelp();}
 }
-function toast(t){const e=document.getElementById("toast");if(!e)return;e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},6000)}
+function voiceHelp(){
+  const ua=navigator.userAgent;
+  if(/iPhone|iPad|iPod/.test(ua))return "Am iPhone: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Japanisch (Kyoko oder Otoya laden).";
+  if(/Windows/.test(ua))return "Unter Windows: Einstellungen › Zeit und Sprache › Sprachausgabe › Stimmen hinzufügen › Japanisch, danach den Browser neu starten. Ohne Installation klappt es sofort in Chrome oder Edge.";
+  if(/Android/.test(ua))return "Unter Android: Einstellungen › Sprachausgabe › Sprachdaten für Japanisch installieren.";
+  return "Bitte im Betriebssystem eine japanische Stimme installieren, oder Chrome bzw. Edge verwenden.";
+}
+function toast(t){const e=document.getElementById("toast");if(!e)return;e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{e.hidden=true},9000)}
 function speak(text){
   if(!("speechSynthesis" in window)){toast("Dieser Browser kann nicht vorlesen.");return}
   try{
@@ -200,7 +207,7 @@ function speak(text){
     ss.speak(u);
     setTimeout(()=>{if(!started&&!ss.speaking)toast(jaVoice
       ?"Kein Ton? Am iPhone den Lautlos-Schalter prüfen und die Medienlautstärke erhöhen."
-      :"Auf diesem Gerät ist keine japanische Stimme installiert. Am iPhone: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Japanisch.")},1500);
+      :"Auf diesem Gerät ist keine japanische Stimme installiert. "+voiceHelp())},1500);
   }catch(e){toast("Vorlesen nicht möglich: "+e.message)}
 }
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}

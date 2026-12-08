@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 0.2.2 – 2026-12-08
+
+* Hinweis bei fehlender japanischer Stimme passend zum Gerät (iPhone, Windows, Android), mit Tipp auf Chrome/Edge, die ohne Installation vorlesen.
+
 ## 0.2.1 – 2026-12-08
 
 * Vorlesen robuster: kein Abbrechen direkt vor dem Sprechen mehr (Safari/Chrome verschluckten dabei die Ausgabe), angehaltene Sprachausgabe wird fortgesetzt.
