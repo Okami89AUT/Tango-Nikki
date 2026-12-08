@@ -1,0 +1,19 @@
+{
+  "domain": "tango_nikki",
+  "name": "Tango-Nikki",
+  "codeowners": [
+    "@Okami89AUT"
+  ],
+  "dependencies": [
+    "http"
+  ],
+  "documentation": "https://github.com/Okami89AUT/Tango-Nikki",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Okami89AUT/Tango-Nikki/issues",
+  "loggers": [
+    "custom_components.tango_nikki"
+  ],
+  "requirements": [],
+  "version": "0.1.0"
+}

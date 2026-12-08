@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Japanisch täglich</title>
+<meta name="claude:search" content="Kleine Vokabel-Trainer-App für Japanisch mit Lernkarten und Wiederholung in wachsenden Abständen, ähnlich wie Anki. Man deckt täglich mindestens fünf Karten auf und markiert sie als gewusst oder nicht gewusst. Enthält einen eigenen Wortstapel und den JLPT-N5-Grundwortschatz, mit Tagesziel und Serienzähler auf ruhigem Papierhintergrund.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+/* VOICE: ruhig, ermutigend, kurz – zwei Minuten am Tag
+   IDEA: eine Lernkarte auf Washi-Papier, abgestempelt mit rotem Hanko, wenn das Tagesziel erreicht ist
+   PICTURE: die Karte selbst, groß, oben
+   COLOUR: Papier / Tusche / Zinnoberrot (Hanko), nachts Tusche-Grund
+   TYPE: Noto Serif JP für Wörter, Zen Kaku Gothic New für alles andere */
+:root{--paper:#f7f3ea;--ink:#1d1b18;--soft:#6b645a;--seal:#c8372d;--line:#e3dccd;--card:#fffdf7}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--paper:#1b1a18;--ink:#efe9dd;--soft:#a39b8e;--seal:#e0574a;--line:#34312c;--card:#23211e}}
+:root[data-theme=dark]{--paper:#1b1a18;--ink:#efe9dd;--soft:#a39b8e;--seal:#e0574a;--line:#34312c;--card:#23211e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.jp{font-family:"Noto Serif JP",serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:620px;margin:0 auto;padding:20px max(4vw,14px) 40px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top h1{font-size:clamp(24px,5vw,32px);line-height:1.05;margin:0;font-weight:700}
+.top h1 span{color:var(--seal)}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;white-space:nowrap}
+.goal{margin:16px 0 14px}
+.goal .row{display:flex;justify-content:space-between;font-size:14px;color:var(--soft);margin-bottom:6px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--seal);width:0;transition:width .4s}
+</style>
+<div class="wrap">
+  <header class="top">
+    <h1>毎日 <span>·</span> Japanisch täglich</h1>
+    <span class="pill" id="streak" title="Tage am Stück mit erreichtem Tagesziel">🔥 0 Tage</span>
+  </header>
+  <div class="goal">
+    <div class="row"><span id="goalTxt">Heute: 0 von 5 Karten</span><span id="queueTxt"></span></div>
+    <div class="bar"><i id="goalBar"></i></div>
+  </div>
+
+<style>
+.card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:18px;min-height:340px;padding:28px 22px 22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 1px 0 var(--line),0 18px 40px -24px rgba(0,0,0,.35);cursor:pointer;user-select:none}
+.deck{position:absolute;top:12px;left:14px;font-size:12px;color:var(--soft)}
+.kana{font-size:20px;color:var(--soft);min-height:30px}
+.word{font-size:clamp(48px,13vw,76px);line-height:1.15;font-weight:700;word-break:keep-all;overflow-wrap:anywhere}
+.spk{position:absolute;top:8px;right:8px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:20px;cursor:pointer}
+.spk:focus-visible{outline:2px solid var(--seal)}
+.hint{margin-top:18px;font-size:14px;color:var(--soft)}
+.back{margin-top:16px;border-top:1px dashed var(--line);padding-top:14px;width:100%;animation:fade .25s ease}
+.sym{font-size:44px;line-height:1.1;margin-bottom:6px}
+.romaji{font-size:15px;color:var(--soft);letter-spacing:.02em}
+.mean{font-size:22px;font-weight:700;margin-top:4px}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}}
+.hanko{width:96px;height:96px;border:4px solid var(--seal);border-radius:50%;color:var(--seal);display:grid;place-items:center;font-size:44px;transform:rotate(-8deg);margin:0 auto 12px}
+.done h2{font-size:24px;margin:0 0 4px}
+.done p{color:var(--soft);margin:0 0 16px}
+[hidden]{display:none!important}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.acts .btn{min-height:52px;font-size:16px}
+.keys{font-size:12px;color:var(--soft);text-align:center;margin-top:8px}
+@media (hover:none){.keys{display:none}}
+</style>
+  <main id="stage"></main>
+  <div class="acts" id="acts" hidden>
+    <button class="btn btn-outline" id="bNo">✗ Nicht gewusst</button>
+    <button class="btn" id="bYes" style="background:var(--seal);border-color:var(--seal);color:#fff">✓ Gewusst</button>
+  </div>
+  <p class="keys" id="keys">Leertaste: aufdecken · V: vorlesen · 1: nicht gewusst · 2: gewusst</p>
+
+<style>
+.panel{margin-top:26px;border-top:1px solid var(--line);padding-top:16px}
+.panel h3{font-size:15px;margin:0 0 10px}
+.decks{display:grid;gap:8px}
+.decks label{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer}
+.decks small{display:block;color:var(--soft);font-size:13px}
+.set{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:15px}
+.set select{font-size:16px}
+footer{margin-top:28px;font-size:13px;color:var(--soft);line-height:1.5}
+footer a{color:inherit}
+.ver{text-align:right;opacity:.7;margin-top:6px}
+</style>
+  <section class="panel">
+    <h3>Kartenstapel</h3>
+    <div class="decks" id="decks"></div>
+    <div class="set">
+      <span>Neue Karten pro Tag</span>
+      <select class="select select-bordered select-sm" id="newLim"><option>3</option><option selected>5</option><option>8</option><option>10</option></select>
+    </div>
+    <label class="set" style="cursor:pointer"><span>Beim Aufdecken automatisch vorlesen</span><input type="checkbox" class="toggle toggle-sm" id="autoSpk"></label>
+    <p class="set" id="voiceNote" style="color:var(--soft);font-size:13px;margin-top:6px" hidden></p>
+  </section>
+
+  <footer>
+    Wortschatz JLPT N5 aus <a href="https://github.com/jamsinclair/open-anki-jlpt-decks">Open Anki JLPT Decks</a> (MIT-Lizenz, Daten ursprünglich von tanos.co.uk); Bedeutungen dort noch auf Englisch.
+    Dein Fortschritt wird in diesem Browser gespeichert.
+    <div class="ver">v0.3 · Symbole</div>
+  </footer>
+</div>
+
+<script>
+{
+const N5 = [["ああ","ああ","Ah!, Oh!"],["会う","あう","to meet, to see"],["青","あお","blue"],["青い","あおい","blue"],["赤","あか","red"],["赤い","あかい","red"],["明るい","あかるい","bright (in reference to personality or weather); cheerful"],["秋","あき","fall (season)"],["開く","あく","to open, to become open"],["開ける","あける","to open (v.t.)"],["上げる","あげる","to raise, to lift"],["朝","あさ","morning"],["朝御飯","あさごはん","breakfast"],["明後日","あさって","day after tomorrow"],["足; 脚","あし","foot; leg"],["明日","あした","tomorrow"],["あそこ","あそこ","there, over there, that place"],["遊ぶ","あそぶ","to play; to spend time pleasantly; to hang out"],["暖かい","あたたかい","warm"],["頭","あたま","head"],["新しい","あたらしい","new"],["あちら","あちら","this way (polite)"],["暑い","あつい","hot (in reference to weather), warm"],["熱い","あつい","hot (objects)"],["厚い","あつい","kind, warm(hearted), thick, deep"],["あっち","あっち","over there"],["後","あと","afterwards (later); in the future; the rest; since then"],["あなた","あなた","you"],["兄","あに","(my) older brother (humble)"],["姉","あね","(my) older sister (humble)"],["アパート","アパート","apartment (abbr.)"],["あの","あの","that over there; like that, that way; um..."],["浴びる","あびる","to bathe, to shower"],["危ない","あぶない","dangerous, critical"],["甘い","あまい","generous, sweet"],["余り","あまり","not very; surplus"],["雨","あめ","rain"],["飴","あめ","(hard) candy"],["洗う","あらう","to wash"],["在る","ある","to be, to have"],["有る","ある","to be, to have"],["歩く","あるく","to walk"],["あれ","あれ","that one (over there)"],["いい; よい","いい; よい","good"],["いいえ","いいえ","no, not at all"],["言う","いう","to say"],["家","いえ","house, home"],["いかが","いかが","how, in what way"],["行く","いく; ゆく","to go"],["いくつ","いくつ","how many, how old"],["いくら","いくら","how much, how many"],["池","いけ","pond"],["医者","いしゃ","doctor; physician"],["椅子","いす","chair"],["忙しい","いそがしい","busy (people, days)"],["痛い","いたい","hurt; painful; sore"],["一","いち","one"],["一日","いちにち","one day (duration)"],["一番","いちばん","best (most), first, number one"],["いつ","いつ","when"],["五日","いつか","five days; fifth day of the month"],["一緒","いっしょ","together"],["五つ","いつつ","five things"],["いつも","いつも","always, usually, every time, never (with neg. verb)"],["犬","いぬ","dog"],["今","いま","now"],["意味","いみ","meaning, significance"],["妹","いもうと","younger sister (humble)"],["嫌","いや","disagreeable, detestable, unpleasant"],["入口","いりぐち","entrance"],["居る","いる","(humble) to be (animate), to exist"],["要る","いる","to need"],["入れる","いれる","to put in"],["色","いろ","color"],["色々","いろいろ","various"],["上","うえ","above (up, top, etc.), over, on top of"],["後ろ","うしろ","back, behind, rear"],["薄い","うすい","thin, weak"],["歌","うた","a song"],["歌う","うたう","to sing"],["うち","うち","home; house; my place"],["生まれる","うまれる","to be born"],["海","うみ","sea, beach"],["売る","うる","to sell (v.t.)"],["うるさい","うるさい","noisy; annoying"],["上着","うわぎ","coat, jacket"],["絵","え","a painting; a picture; a drawing"],["映画","えいが","movie, film"],["映画館","えいがかん","movie theater, cinema"],["英語","えいご","English (language)"],["ええ","ええ","yes"],["駅","えき","station"],["エレベーター","エレベーター","elevator"],["～円","～えん","Yen"],["鉛筆","えんぴつ","pencil"],["お～","お～","honorable ~ (honorific)"],["美味しい","おいしい","delicious, tasty"],["多い","おおい","many; there are a lot"],["大きい","おおきい","big, large"],["大きな","おおきな","big"],["大勢","おおぜい","great number of people"],["お母さん","おかあさん","mother (formal)"],["お菓子","おかし","confections, sweets, snack"],["お金","おかね","money"],["起きる","おきる","to get up (e.g., from sleeping); to happen"],["置く","おく","to put; to lay; to place"],["奥さん","おくさん","(someone else's) wife (hon.)"],["お酒","おさけ","sake; alcohol"],["お皿","おさら","plate, dish"],["伯父; 叔父さん","おじさん","uncle, middle-aged man"],["おじいさん","おじいさん","grandfather, male senior citizen"],["教える","おしえる","to teach, to inform, to instruct"],["押す","おす","to push, to press, to stamp (e.g., a passport)"],["遅い","おそい","slow; (to be) late"],["お茶","おちゃ","(green) tea"],["お手洗い","おてあらい","toilet, restroom, bathroom (lit., a place to wash one's hands)"],["お父さん","おとうさん","father (formal)"],["弟","おとうと","younger brother"],["男","おとこ","man, male"],["男の子","おとこのこ","boy"],["一昨日","おととい","the day before yesterday"],["おととし","おととし","year before last"],["大人","おとな","adult"],["お腹","おなか","stomach"],["同じ","おなじ","same, identical"],["お兄さん","おにいさん","(someone else's) older brother (formal)"],["お姉さん","おねえさん","older sister (formal)"],["伯母さん; 叔母さん","おばさん","aunt"],["おばあさん","おばあさん","grandmother, female senior-citizen"],["お風呂","おふろ","a bath"],["お弁当","おべんとう","a boxed lunch"],["覚える","おぼえる","to learn, to commit to memory, to remember, to memorize"],["おまわりさん","おまわりさん","policeman (friendly term)"],["重い","おもい","heavy; serious"],["面白い","おもしろい","interesting, amusing"],["泳ぐ","およぐ","to swim"],["降りる","おりる","to get off"],["終る","おわる","to finish, to close"],["音楽","おんがく","Music"],["女","おんな","woman, female"],["女の子","おんなのこ","girl"],["～回","～かい","counter for occurrences (~ times)"],["～階","～かい","counter for stories (floors) of a building"],["外国","がいこく","foreign country; abroad"],["外国人","がいこくじん","foreigner"],["会社","かいしゃ","company, corporation"],["階段","かいだん","stairs"],["買い物","かいもの","shopping"],["買う","かう","to buy"],["返す","かえす","to return something"],["帰る","かえる","to go back, to go home, to return"],["顔","かお","face (body part)"],["かかる","かかる","it takes (amount of time, money) (v.i.)"],["鍵","かぎ","a lock; a key"],["書く","かく","to write"],["学生","がくせい","student"],["～か月","～かげつ","(number of) months"],["掛ける","かける","to put on (e.g., glasses); to hang (e.g., on a wall)"],["かける","かける","to dial/call (e.g., phone); to sit down"],["傘","かさ","umbrella, parasol"],["貸す","かす","to lend"],["風","かぜ","wind, breeze"],["風邪","かぜ","cold, flu"],["方","かた","-- honorific form for 人 (ひと) --; way of doing"],["家族","かぞく","family, members of a family"],["片仮名","かたかな","katakana"],["～月","～がつ","month of year"],["学校","がっこう","a school"],["カップ","カップ","cup"],["家庭","かてい","home; family"],["角","かど","corner (e.g., desk, pavement)"],["かばん","かばん","bag, basket"],["花瓶","かびん","(flower) vase"],["かぶる","かぶる","to wear, to put on (e.g., a hat on the head)"],["紙","かみ","paper"],["カメラ","カメラ","camera"],["火曜日","かようび","Tuesday"],["辛い","からい","hot and spicy; salty"],["体","からだ","body; health"],["借りる","かりる","to borrow, to owe"],["～がる","～がる","feel"],["軽い","かるい","light, non-serious, minor"],["カレー","カレー","curry (abbr. for curry and rice)"],["カレンダー","カレンダー","calendar"],["川; 河","かわ","river"],["～側","～がわ","~ side"],["可愛い","かわいい","cute, adorable"],["漢字","かんじ","kanji; Chinese character"],["木","き","tree, wood, timber"],["黄色","きいろ","yellow"],["黄色い","きいろい","yellow"],["消える","きえる","to vanish, to disappear"],["聞く","きく","to hear, to listen, to ask"],["北","きた","north"],["ギター","ギター","guitar"],["汚い","きたない","dirty, unclean, filthy"],["喫茶店","きっさてん","café"],["切手","きって","postal (postage) stamps"],["切符","きっぷ","a ticket"],["昨日","きのう","yesterday"],["九","きゅう","nine"],["牛肉","ぎゅうにく","beef"],["牛乳","ぎゅうにゅう","milk"],["今日","きょう","today, this day"],["教室","きょうしつ","classroom"],["兄弟","きょうだい","siblings (humble), brothers and sisters"],["去年","きょねん","last year"],["嫌い","きらい","dislike"],["切る","きる","to cut; to hang up (a phone)"],["着る","きる","to put on (clothes above your waist); to wear"],["綺麗","きれい","pretty, clean, tidy"],["キロ; キログラム","キロ; キログラム","(abbr.) kilo (kilogram)"],["キロ; キロメートル","キロ; キロメートル","(abbr.) kilo (kilometer)"],["銀行","ぎんこう","bank"],["金曜日","きんようび","Friday"],["九","く","nine"],["薬","くすり","medicine"],["下さい","ください","(with te-form verb) please do for me"],["果物","くだもの","fruit"],["口","くち","job opening; mouth"],["靴","くつ","shoes, footwear"],["靴下","くつした","socks"],["国","くに","country; place of origin"],["曇り","くもり","cloudiness, cloudy weather"],["曇る","くもる","to become cloudy, to become dim"],["暗い","くらい","dark, gloomy"],["～くらい; ぐらい","～くらい; ぐらい","approximate (quantity)"],["クラス","クラス","a class"],["グラム","グラム","gram"],["来る","くる","to come"],["車","くるま","car, vehicle"],["黒","くろ","black"],["黒い","くろい","black; dark"],["警官","けいかん","police officer"],["今朝","けさ","this morning"],["消す","けす","to erase, to delete, to turn off power"],["結構","けっこう","splendid; enough, tolerably"],["結婚","けっこん (する)","marriage (get married)"],["月曜日","げつようび","Monday"],["玄関","げんかん","entrance (to a house or a building)"],["元気","げんき","health(y), energetic"],["～個","～こ","counter for small items (e.g., fruits, cups)"],["五","ご","five"],["～語","～ご","word, language"],["公園","こうえん","a park"],["交差点","こうさてん","intersection"],["紅茶","こうちゃ","black tea"],["交番","こうばん","police box"],["声","こえ","voice"],["コート","コート","coat; court (e.g., tennis)"],["コーヒー","コーヒー","coffee"],["ここ","ここ","here, this place"],["午後","ごご","afternoon, P.M."],["九日","ここのか","nine days; ninth day of the month"],["九つ","ここのつ","nine things"],["午前","ごぜん","morning, A.M."],["答える","こたえる","to answer, to reply"],["こちら","こちら","this person (polite); this way (polite)"],["こっち","こっち","this person; this direction; this side"],["コップ","コップ","a tumbler; a glass"],["今年","ことし","this year"],["言葉","ことば","language; word(s); expression(s)"],["子供","こども","child(ren)"],["この","この","this"],["御飯","ごはん","rice (cooked); meal"],["コピーする","コピーする","to copy"],["困る","こまる","to be bothered, to have difficulty"],["これ","これ","this one"],["～ころ; ～ごろ","～ころ; ～ごろ","about, toward, approximately (time)"],["今月","こんげつ","this month"],["今週","こんしゅう","this week"],["こんな","こんな","such, like this"],["今晩","こんばん","tonight, this evening"],["さあ","さあ","come now, well"],["～歳","～さい","~ years old"],["財布","さいふ","wallet"],["魚","さかな","fish"],["先","さき","future; recent, previous"],["咲く","さく","to bloom"],["作文","さくぶん","essay; composition"],["差す","さす","to raise (stretch out) hands, to raise (e.g., umbrella)"],["～冊","～さつ","counter for books"],["雑誌","ざっし","magazine, journal"],["砂糖","さとう","sugar"],["寒い","さむい","cold (in reference to weather)"],["さ来年","さらいねん","year after next"],["～さん","～さん","Mr. ~, Ms. ~"],["三","さん","three"],["散歩","さんぽ (する)","walk, stroll"],["四","し","four"],["～時","～じ","~ o'clock (time)"],["塩","しお","salt"],["しかし","しかし","however; but"],["時間","じかん","time"],["～時間","～じかん","~ hours"],["仕事","しごと","work, job, occupation, employment"],["辞書","じしょ","dictionary"],["静か","しずか","quiet, calm"],["下","した","under, below, beneath"],["七","しち","seven"],["質問","しつもん","question, inquiry"],["自転車","じてんしゃ","bicycle"],["自動車","じどうしゃ","automobile"],["死ぬ","しぬ","to die"],["字引","じびき","dictionary"],["自分","じぶん","myself, oneself"],["閉まる","しまる","to close, to be closed"],["閉める","しめる","to close, to shut"],["締める","しめる","to tie, to fasten, to tighten"],["じゃ; じゃあ","じゃ; じゃあ","well, well then"],["写真","しゃしん","a picture; a photograph"],["シャツ","シャツ","shirt"],["シャワー","シャワー","shower"],["十","じゅう","ten"],["～中","～じゅう","during, while"],["～週間","～しゅうかん","~ weeks"],["授業","じゅぎょう","a class (of school)"],["宿題","しゅくだい","homework"],["上手","じょうず","be good at, skillful"],["丈夫","じょうぶ","strong, solid, durable"],["醤油","しょうゆ","soy sauce"],["食堂","しょくどう","cafeteria, dining hall"],["知る","しる","to know, to understand"],["白","しろ","white"],["白い","しろい","white"],["～人","～じん","counter for people"],["新聞","しんぶん","newspaper"],["水曜日","すいようび","Wednesday"],["吸う","すう","to breathe in, to suck"],["スカート","スカート","skirt"],["好き","すき","liking, fondness, love"],["～すぎ","～すぎ","past; to exceed, ~ too much"],["少ない","すくない","a little; a few"],["すぐに","すぐに","immediately, soon"],["少し","すこし","little, few"],["涼しい","すずしい","cool, refreshing (in reference to weather)"],["～ずつ","～ずつ","at a time"],["ストーブ","ストーブ","heater (lit: stove)"],["スプーン","スプーン","spoon"],["スポーツ","スポーツ","sport(s)"],["ズボン","ズボン","trousers"],["住む","すむ","to reside, to live in"],["する","する","to do, to try; to wear small items (e.g., necktie, watch, etc.)"],["座る","すわる","to sit"],["背","せい","(one's) height, stature"],["生徒","せいと","student; pupil"],["セーター","セーター","sweater"],["石鹸","せっけん","soap"],["背広","せびろ","men's suit"],["狭い","せまい","narrow; not spacious"],["ゼロ","ゼロ","zero"],["千","せん","thousand"],["先月","せんげつ","last month"],["先週","せんしゅう","last week"],["先生","せんせい","teacher, professor; master; doctor"],["洗濯","せんたく","washing, laundry"],["全部","ぜんぶ","all, entire, whole"],["そう; そうです","そう; そうです","yes; appears, to be the case"],["掃除","そうじ (する)","cleaning, sweeping"],["そうして; そして","そうして; そして","and, like that"],["そこ","そこ","that place, there; bottom, sole"],["そちら","そちら","over there"],["そっち","そっち","over there"],["外","そと","outside, exterior"],["その","その","that"],["そば","そば","near, close, beside; Japanese traditional buckwheat noodle"],["空","そら","sky"],["それ","それ","that one"],["それから","それから","and then, after that"],["それでは","それでは","in that situation, well then..."],["～台","～だい","counter for vehicles; machines"],["大学","だいがく","college; university"],["大使館","たいしかん","embassy"],["大丈夫","だいじょうぶ","It's ok (all right); No need to worry; Everything is under control"],["大好き","だいすき","very like-able, like very much"],["大切","たいせつ","important"],["台所","だいどころ","kitchen"],["大変","たいへん","very; difficult, hard"],["高い","たかい","tall, high; expensive"],["～だけ","～だけ","only ~, just ~, as ~"],["沢山","たくさん","many, much"],["タクシー","タクシー","taxi"],["出す","だす","to take (something) out; to hand in (something)"],["～たち","～たち","plural suffix"],["立つ","たつ","to stand up"],["たて","たて","length, height"],["建物","たてもの","building"],["楽しい","たのしい","enjoyable, fun"],["頼む","たのむ","to request, to ask (a favor)"],["たばこ","たばこ","tobacco, cigarettes"],["多分","たぶん","perhaps, probably, maybe"],["食べ物","たべもの","food"],["食べる","たべる","to eat"],["卵","たまご","egg"],["誰","だれ","who"],["誰か","だれか","someone"],["誕生日","たんじょうび","birthday"],["段々","だんだん","gradually, by degrees"],["小さい","ちいさい","small, little"],["小さな","ちいさな","small, little"],["近い","ちかい","near, close by, short"],["違う","ちがう","to be different; to differ; wrong"],["近く","ちかく","nearby; in the neighborhood"],["地下鉄","ちかてつ","underground train, subway"],["地図","ちず","a map"],["父","ちち","(my) father"],["茶色","ちゃいろ","brown"],["茶碗","ちゃわん","rice bowl"],["～中","～ちゅう","during, while ~ing"],["丁度","ちょうど","just, right, exactly"],["ちょっと","ちょっと","a little, somewhat; just a little, somewhat"],["一日","ついたち","one day; first day of the month"],["使う","つかう","to use"],["疲れる","つかれる","to get (become) tired; to become fatigued"],["次","つぎ","next"],["着く","つく","to arrive at, to reach"],["机","つくえ","desk"],["作る","つくる","to make, to create"],["つける","つける","to turn on (e.g., a light); to take"],["勤める","つとめる","to work (for)"],["つまらない","つまらない","boring, dull; insignificant"],["冷たい","つめたい","cold (things, people)"],["強い","つよい","strong, powerful"],["手","て","hand"],["テープ","テープ","tape"],["テープレコーダー","テープレコーダー","tape recorder"],["テーブル","テーブル","table"],["出かける","でかける","to go out; to depart"],["手紙","てがみ","letter"],["できる","できる","to be able to (to accomplish)"],["出口","でぐち","an exit"],["テスト","テスト","test"],["では","では","then, well, so"],["デパート","デパート","(abbr.) department store"],["でも","でも","but, however"],["出る","でる","to appear, to leave"],["テレビ","テレビ","television, TV"],["天気","てんき","weather"],["電気","でんき","electricity, (electric) light"],["電車","でんしゃ","electric train"],["電話","でんわ","a telephone"],["戸","と","door (Japanese style)"],["～度","～ど","counter for occurrences; ~ degree; ~ point"],["ドア","ドア","door (Western style)"],["トイレ","トイレ","bathroom; toilet"],["どう","どう","how, in what way"],["どうして","どうして","why, for what reason"],["どうぞ","どうぞ","please, kindly, by all means"],["動物","どうぶつ","animal"],["どうも","どうも","Thank you; somehow; no matter how hard one may try"],["十","(〜を) とお","ten (~)"],["遠い","とおい","far (away), distant"],["十日","とおか","ten days; tenth day of the month"],["～時","～とき","at the time of ~"],["時々","ときどき","sometimes"],["時計","とけい","a watch; a clock"],["どこ","どこ","where, what place"],["所","ところ","place"],["年","とし","year, age"],["図書館","としょかん","library"],["どちら","どちら","which (one) (way); where (polite)"],["どっち","どっち","which one, which way"],["とても","とても","very (much), greatly, exceedingly"],["どなた","どなた","who"],["隣","となり","next to, next door to"],["どの","どの","which"],["飛ぶ","とぶ","to fly, to hop"],["止まる","とまる","to come to a halt"],["友達","ともだち","friend"],["土曜日","どようび","Saturday"],["鳥","とり","chicken (lit., bird)"],["鶏肉","とりにく","chicken meat"],["取る","とる","to take (a class); to get (a grade)"],["撮る","とる","to take (a photo), to make (a film)"],["どれ","どれ","which one"],["どんな","どんな","what, what kind of"],["ない","ない","there isn't, doesn't have"],["ナイフ","ナイフ","knife"],["中","なか","inside, middle, among"],["長い","ながい","long, lengthy"],["鳴く","なく","to make sound (animal)"],["無くす","なくす","to lose something"],["なぜ","なぜ","why (same as どうして)"],["夏","なつ","summer"],["夏休み","なつやすみ","summer vacation"],["～など","～など","et cetera"],["七つ","ななつ","seven things"],["何","なん; なに","what"],["七日","なのか","seven days; seventh day (of the month)"],["名前","なまえ","name"],["習う","ならう","to learn"],["並ぶ","ならぶ","to line up, to stand in a line (v.i.)"],["並べる","ならべる","to put (things) side by side; to line up"],["なる","なる","to become"],["何～","なん～","what sort of ~"],["二","に","two"],["にぎやか","にぎやか","bustling, busy"],["肉","にく","meat"],["西","にし","west"],["～日","～にち","~ day of the month, for ~ days"],["日曜日","にちようび","Sunday"],["荷物","にもつ","luggage; baggage"],["ニュース","ニュース","news"],["庭","にわ","garden"],["～人","～にん","counter for people"],["脱ぐ","ぬぐ","to take off (clothes)"],["温い","ぬるい","lukewarm"],["ネクタイ","ネクタイ","tie, necktie"],["猫","ねこ","cat"],["寝る","ねる","to sleep; to go to sleep; to go to bed"],["～年","～ねん","~ years"],["ノート","ノート","notebook"],["登る","のぼる","to climb"],["飲み物","のみもの","drink, beverage"],["飲む","のむ","to drink"],["乗る","のる","to get on, to ride in, to board"],["歯","は","tooth"],["パーティー","パーティー","a party"],["はい","はい","yes"],["～杯","～はい","counter for cupfuls"],["灰皿","はいざら","ashtray"],["入る","はいる","to enter, to contain, to hold"],["葉書","はがき","postcard"],["はく","はく","to put on (items below your waist)"],["箱","はこ","box"],["橋","はし","bridge"],["箸","はし","chopsticks"],["始まる","はじまる","(something) begins"],["初め; 始め","はじめ","beginning, start"],["初めて","はじめて","for the first time"],["走る","はしる","to run"],["バス","バス","bus; bath; bass"],["バター","バター","butter"],["二十歳","はたち","20 years old"],["働く","はたらく","to work"],["八","はち","eight"],["二十日","はつか","twenty days, twentieth (day of the month)"],["花","はな","flower"],["鼻","はな","nose"],["話","はなし","talk (chat), story"],["話す","はなす","to speak"],["母","はは","(my) mother"],["早い","はやい","early"],["速い","はやい","fast, quick"],["春","はる","spring"],["貼る","はる","to post; to paste; to attach"],["晴れ","はれ","clear (sunny) weather"],["晴れる","はれる","to be sunny"],["半","はん","half (e.g., にじはん | half-past two)"],["晩","ばん","evening"],["～番","～ばん","~st; ~th best"],["パン","パン","bread"],["ハンカチ","ハンカチ","handkerchief"],["番号","ばんごう","number, series of digits"],["晩御飯","ばんごはん","dinner, evening meal"],["半分","はんぶん","half"],["東","ひがし","east"],["～匹","～ひき","counter for small animals"],["引く","ひく","to pull, to draw; subtract"],["弾く","ひく","to play (a string instrument or piano)"],["低い","ひくい","short, low"],["飛行機","ひこうき","airplane"],["左","ひだり","left hand side"],["人","ひと","man, person"],["一つ","ひとつ","one thing"],["一月","ひとつき","one month"],["一人","ひとり","one person"],["暇","ひま","free time, leisure"],["百","ひゃく","hundred"],["病院","びょういん","hospital"],["病気","びょうき","illness; sickness"],["平仮名","ひらがな","hiragana"],["昼","ひる","noon, daytime"],["昼御飯","ひるごはん","lunch, midday meal"],["広い","ひろい","spacious; wide; broad"],["フィルム","フィルム","film (roll of)"],["封筒","ふうとう","envelope"],["プール","プール","swimming pool"],["フォーク","フォーク","fork"],["吹く","ふく","to blow (wind, etc.)"],["服","ふく","clothes"],["二つ","ふたつ","two things"],["豚肉","ぶたにく","pork"],["二人","ふたり","two people"],["二日","ふつか","two days; second day of the month"],["太い","ふとい","fat, thick"],["冬","ふゆ","winter"],["降る","ふる","to precipitate, to fall (e.g., rain, snow, etc.)"],["古い","ふるい","old (in reference to objects, not people), aged, ancient"],["～分","～ふん","~ minutes"],["文章","ぶんしょう","sentence, text"],["ページ","ページ","a page"],["下手","へた","unskillful, poor"],["ベッド","ベッド","bed"],["ペット","ペット","pet"],["部屋","へや","a room"],["辺","へん","area, vicinity"],["ペン","ペン","pen"],["勉強","べんきょう (する)","study"],["便利","べんり","convenient, handy"],["帽子","ぼうし","hat; cap"],["ボールペン","ボールペン","ball-point pen"],["外","ほか","other, the rest"],["ポケット","ポケット","pocket"],["欲しい","ほしい","to want, in need of"],["ポスト","ポスト","mailbox; post, position"],["細い","ほそい","thin, slender, fine"],["ボタン","ボタン","button"],["ホテル","ホテル","hotel"],["本","ほん","book"],["～本","～ほん","counter for long cylindrical things"],["本棚","ほんだな","bookshelf"],["本当","ほんとう","real, true"],["～枚","～まい","counter for flat things"],["毎朝","まいあさ","every morning"],["毎月","まいげつ; まいつき","every month, monthly"],["毎週","まいしゅう","every week"],["毎日","まいにち","every day"],["毎年","まいねん; まいとし","every year, yearly, annually"],["毎晩","まいばん","every night"],["前","まえ","before, in front"],["～前","～まえ","in front of ~"],["曲る","まがる","to turn, to bend"],["まずい","まずい","terrible (in reference to food), unappetizing, unpleasant (taste)"],["また","また","and; furthermore"],["まだ","まだ","yet, still, besides"],["町","まち","town; city"],["待つ","まつ","to wait"],["まっすぐ","まっすぐ","straight (ahead), direct"],["マッチ","マッチ","match"],["窓","まど","window"],["丸い; 円い","まるい","round, circular"],["万","まん","ten thousand"],["万年筆","まんねんひつ","fountain pen"],["磨く","みがく","to brush (teeth); to polish"],["右","みぎ","right hand side"],["短い","みじかい","short (length)"],["水","みず","water"],["店","みせ","store, shop"],["見せる","みせる","to show, to display"],["道","みち","road, street; way, directions"],["三日","みっか","three days, third day of the month"],["三つ","みっつ","three things"],["緑","みどり","green"],["皆さん","みなさん","all of you, everyone"],["南","みなみ","South"],["耳","みみ","ear"],["見る","みる","to see, to look"],["みんな","みんな","all, everyone, everybody"],["六日","むいか","six days; sixth day of month"],["向こう","むこう","beyond, over there"],["難しい","むずかしい","difficult"],["六つ","むっつ","six things"],["村","むら","village"],["目","め","eye(s)"],["メートル","メートル","meter"],["眼鏡","めがね","eye glasses"],["もう","もう","already; again; more"],["木曜日","もくようび","Thursday"],["もしもし","もしもし","Hello? (used on the phone)"],["持つ","もつ","to hold, to carry; to possess"],["もっと","もっと","more"],["物","もの","thing (concrete object)"],["門","もん","gate"],["問題","もんだい","a problem"],["～屋","～や","~ shop"],["八百屋","やおや","greengrocer"],["野菜","やさい","vegetable"],["易しい","やさしい","easy, plain, simple"],["安い","やすい","inexpensive; cheap (things)"],["休み","やすみ","holiday; day off; absence"],["休む","やすむ","to rest, to have a break, to get time off"],["八つ","やっつ","eight things"],["山","やま","mountain"],["やる","やる","to do; to give (to pets, parents, siblings, etc.)"],["夕方","ゆうがた","late afternoon (typically just before dinner time), evening"],["夕飯","ゆうはん","dinner, supper, evening meal"],["郵便局","ゆうびんきょく","post office"],["昨夜","ゆうべ","last night"],["有名","ゆうめい","famous"],["雪","ゆき","snow"],["ゆっくりと","ゆっくりと","slowly, at ease"],["八日","ようか","eight days; eighth day of the month"],["洋服","ようふく","Western-style clothes"],["よく","よく","frequently, often (much); well, skillfully"],["横","よこ","beside; side; width"],["四日","よっか","four days; fourth day of the month"],["四つ","よっつ","four things"],["呼ぶ","よぶ","to call (one's name); to invite"],["読む","よむ","to read"],["夜","よる","evening, night"],["弱い","よわい","weak"],["来月","らいげつ","next month"],["来週","らいしゅう","next week"],["来年","らいねん","next year"],["ラジオ","ラジオ","radio"],["ラジオカセ","ラジオカセ","radio cassette player"],["りっぱ","りっぱ","splendid, fine"],["留学生","りゅうがくせい","international student"],["両親","りょうしん","parents (lit., both parents)"],["料理","りょうり","cooking; cuisine"],["旅行","りょこう","travel, trip"],["零","れい","zero, nought"],["冷蔵庫","れいぞうこ","refrigerator"],["レコード","レコード","record"],["レストラン","レストラン","restaurant"],["練習","れんしゅう (する)","(to) practice"],["廊下","ろうか","corridor"],["六","ろく","six"],["ワイシャツ","ワイシャツ","shirt (lit: white shirt), business shirt"],["若い","わかい","young"],["分かる","わかる","to understand"],["忘れる","わすれる","to forget"],["私","わたし","I, myself"],["私","わたくし","I (formal), myself, private affairs"],["渡す","わたす","to hand (something) over (v.t.); to get across"],["渡る","わたる","to cross over, to go across"],["悪い","わるい","bad, sinful; inferior"]];
+const OWN = [
+ ["面倒くさい","めんどうくさい","zu mühsam, keine Lust (der Schweinehund)","😩"],
+ ["少しずつ","すこしずつ","Stück für Stück","🐢"],
+ ["毎日","まいにち","jeden Tag","📅"],
+ ["勉強","べんきょう","Lernen","📚"],
+ ["始めましょう","はじめましょう","Lass uns anfangen!","🚀"],
+ ["頑張る","がんばる","sich anstrengen, durchhalten","🔥"],
+ ["体","からだ","Körper","🧍"],
+ ["筋肉","きんにく","Muskel","💪"],
+ ["汗","あせ","Schweiß","💦"],
+ ["疲れた","つかれた","müde, erschöpft","😮‍💨"],
+ ["練習","れんしゅう","Übung, Training","🥋"],
+ ["走る","はしる","laufen, rennen","🏃"],
+ ["歩く","あるく","gehen","🚶"],
+ ["水","みず","Wasser","💧"],
+ ["温泉","おんせん","heiße Quelle (Onsen)","♨️"]
+];
+const DECKS = {
+  own:{name:"Unsere Wörter",desc:"Aus unseren Gesprächen und deinen Anime",cards:OWN.map((w,i)=>({id:"own:"+w[0],k:w[0],r:w[1],m:w[2],e:w[3]||""}))},
+  n5:{name:"Grundwortschatz JLPT N5",desc:N5.length+" Wörter, Bedeutung auf Englisch",cards:N5.map((w,i)=>({id:"n5:"+i,k:w[0],r:w[1],m:w[2]}))}
+};
+const GOAL = 5, INT = [1,3,7,14,30,60], KEY = "jp-taeglich-v1";
+
+/* ---------- Romaji ---------- */
+const R = {あ:"a",い:"i",う:"u",え:"e",お:"o",か:"ka",き:"ki",く:"ku",け:"ke",こ:"ko",さ:"sa",し:"shi",す:"su",せ:"se",そ:"so",た:"ta",ち:"chi",つ:"tsu",て:"te",と:"to",な:"na",に:"ni",ぬ:"nu",ね:"ne",の:"no",は:"ha",ひ:"hi",ふ:"fu",へ:"he",ほ:"ho",ま:"ma",み:"mi",む:"mu",め:"me",も:"mo",や:"ya",ゆ:"yu",よ:"yo",ら:"ra",り:"ri",る:"ru",れ:"re",ろ:"ro",わ:"wa",を:"o",ん:"n",が:"ga",ぎ:"gi",ぐ:"gu",げ:"ge",ご:"go",ざ:"za",じ:"ji",ず:"zu",ぜ:"ze",ぞ:"zo",だ:"da",ぢ:"ji",づ:"zu",で:"de",ど:"do",ば:"ba",び:"bi",ぶ:"bu",べ:"be",ぼ:"bo",ぱ:"pa",ぴ:"pi",ぷ:"pu",ぺ:"pe",ぽ:"po",ぁ:"a",ぃ:"i",ぅ:"u",ぇ:"e",ぉ:"o",ゔ:"vu"};
+const SMALL = {ゃ:"ya",ゅ:"yu",ょ:"yo"};
+function romaji(s){
+  s = [...s].map(c=>{const n=c.charCodeAt(0);return n>=0x30a1&&n<=0x30f6?String.fromCharCode(n-0x60):c}).join("");
+  let out="",dbl=false;
+  for(let i=0;i<s.length;i++){
+    const c=s[i],nx=s[i+1];
+    if(c==="っ"){dbl=true;continue}
+    if(c==="ー"){out+=out.slice(-1);continue}
+    let syl=R[c];
+    if(syl===undefined){out+=c;continue}
+    if(nx&&SMALL[nx]){const base=syl.slice(0,-1);syl=(/(sh|ch|j)$/.test(base)?base:base)+(/(sh|ch|j)$/.test(base)?SMALL[nx].slice(1):SMALL[nx]);i++}
+    if(dbl){syl=(syl.startsWith("ch")?"t":syl[0])+syl;dbl=false}
+    if(c==="ん"&&nx&&/[あいうえおやゆよ]/.test(nx))syl="n'";
+    out+=syl;
+  }
+  return out;
+}
+
+/* ---------- Vorlesen ---------- */
+let jaVoice=null;
+function pickVoice(){
+  const n=document.getElementById("voiceNote");
+  if(!("speechSynthesis" in window)){if(n){n.hidden=false;n.textContent="Dieser Browser kann nicht vorlesen."}return}
+  let all=[];try{all=speechSynthesis.getVoices()}catch(e){}
+  const v=all.filter(x=>/^ja/i.test(x.lang));
+  jaVoice=v.find(x=>/Kyoko|Otoya|O-ren|Google/i.test(x.name))||v[0]||null;
+  if(n){n.hidden=!(all.length&&!jaVoice);
+    n.textContent="Keine japanische Stimme gefunden. Am iPhone: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Japanisch.";}
+}
+function speak(text){
+  try{
+    if(!("speechSynthesis" in window))return;
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);u.lang="ja-JP";u.rate=.9;
+    if(jaVoice)u.voice=jaVoice;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
+
+/* ---------- Datum & Speicher ---------- */
+const pad=n=>String(n).padStart(2,"0");
+const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const today=()=>ymd(new Date());
+const addDays=(s,n)=>{const [y,m,d]=s.split("-").map(Number);return ymd(new Date(y,m-1,d+n))};
+let S;
+function load(){
+  try{S=JSON.parse(localStorage.getItem(KEY))||null}catch(e){S=null}
+  S=Object.assign({cards:{},days:{},newDay:{},on:{own:true,n5:true},newLim:5,auto:false},S||{});
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+/* ---------- Warteschlange ---------- */
+let queue=[],cur=null,shown=false;
+function buildQueue(extraNew=0){
+  const t=today(),due=[],fresh=[];
+  for(const [key,d] of Object.entries(DECKS)){
+    if(!S.on[key])continue;
+    for(const c of d.cards){
+      const st=S.cards[c.id];
+      if(st){if(st.due<=t)due.push([st.due,c])}else fresh.push(c);
+    }
+  }
+  due.sort((a,b)=>a[0]<b[0]?-1:1);
+  const newUsed=S.newDay[t]||0;
+  const nNew=Math.max(0,S.newLim-newUsed)+extraNew;
+  queue=due.map(x=>x[1]).concat(fresh.slice(0,nNew));
+}
+function answer(ok){
+  if(!cur)return;
+  const t=today(),st=S.cards[cur.id];
+  if(!st)S.newDay[t]=(S.newDay[t]||0)+1;
+  let b=st?st.b:0;
+  if(ok){b=Math.min(b+1,INT.length);S.cards[cur.id]={b,due:addDays(t,INT[b-1])}}
+  else{S.cards[cur.id]={b:0,due:addDays(t,1)};if(!cur.again)queue.push(Object.assign({},cur,{again:true}))}
+  S.days[t]=(S.days[t]||0)+1;
+  save();next();
+}
+
+/* ---------- Anzeige ---------- */
+const $=id=>document.getElementById(id);
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function streak(){
+  let n=0,d=today();
+  if((S.days[d]||0)<GOAL)d=addDays(d,-1);
+  while((S.days[d]||0)>=GOAL){n++;d=addDays(d,-1)}
+  return n;
+}
+function header(){
+  const done=S.days[today()]||0;
+  $("goalTxt").textContent="Heute: "+Math.min(done,GOAL)+" von "+GOAL+" Karten"+(done>GOAL?" (+"+(done-GOAL)+")":"");
+  $("goalBar").style.width=Math.min(100,done/GOAL*100)+"%";
+  $("queueTxt").textContent=queue.length?queue.length+" offen":"";
+  const s=streak();$("streak").textContent="🔥 "+s+(s===1?" Tag":" Tage");
+}
+function next(){
+  cur=queue.shift()||null;shown=false;render();
+}
+function render(){
+  header();
+  const st=$("stage");st.replaceChildren();
+  const done=S.days[today()]||0;
+  if(!cur){
+    $("acts").hidden=true;$("keys").hidden=true;
+    const box=el("div","card done");box.style.cursor="default";
+    if(done>=GOAL){
+      box.append(el("div","hanko jp","済"),el("h2",null,"Fertig für heute ✓"),el("p",null,"Tagesziel erreicht. 少しずつ – Stück für Stück."));
+    }else{
+      box.append(el("h2",null,"Keine Karten mehr offen"),el("p",null,"Für dein Tagesziel fehlen noch "+(GOAL-done)+" Karten."));
+    }
+    const more=el("button","btn btn-outline btn-sm","5 neue Karten dazunehmen");
+    more.onclick=()=>{buildQueue(5);next()};
+    box.append(more);st.append(box);return;
+  }
+  $("acts").hidden=!shown;$("keys").hidden=false;
+  const card=el("div","card");
+  card.append(el("span","deck",(cur.id.startsWith("own")?"Unsere Wörter":"JLPT N5")+(S.cards[cur.id]||cur.again?"":" · neu")));
+  const sp=el("button","spk","🔊");sp.setAttribute("aria-label","Vorlesen");
+  sp.onclick=e=>{e.stopPropagation();speak(cur.r)};
+  card.append(sp);
+  card.append(el("div","kana jp",cur.k!==cur.r?cur.r:""));
+  card.append(el("div","word jp",cur.k));
+  if(shown){
+    const back=el("div","back");
+    if(cur.e)back.append(el("div","sym",cur.e));
+    back.append(el("div","romaji",romaji(cur.r)),el("div","mean",cur.m));
+    card.append(back);
+  }else card.append(el("div","hint","Tippen zum Aufdecken"));
+  card.onclick=()=>reveal();
+  st.append(card);
+  if(done===GOAL-1&&!shown){}
+}
+function reveal(){if(cur&&!shown){shown=true;render();if(S.auto)speak(cur.r)}}
+function decksUI(){
+  const box=$("decks");box.replaceChildren();
+  for(const [key,d] of Object.entries(DECKS)){
+    const learned=d.cards.filter(c=>S.cards[c.id]).length;
+    const lab=el("label");const txt=el("span",null,d.name);
+    txt.append(el("small",null,d.desc+" · "+learned+" begonnen"));
+    const cb=el("input","toggle toggle-sm");cb.type="checkbox";cb.checked=!!S.on[key];
+    cb.onchange=()=>{S.on[key]=cb.checked;save();buildQueue();next()};
+    lab.append(txt,cb);box.append(lab);
+  }
+}
+
+$("bYes").onclick=()=>{answer(true);decksUI()};
+$("bNo").onclick=()=>{answer(false);decksUI()};
+$("newLim").onchange=e=>{S.newLim=+e.target.value;save();buildQueue();next()};
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="SELECT")return;
+  if((e.key===" "||e.key==="Enter")&&cur&&!shown&&e.target.tagName!=="BUTTON"){e.preventDefault();reveal()}
+  else if(e.key==="v"&&cur){speak(cur.r)}
+  else if(shown&&e.key==="1"){answer(false);decksUI()}
+  else if(shown&&e.key==="2"){answer(true);decksUI()}
+});
+
+load();$("newLim").value=String(S.newLim);
+$("autoSpk").checked=!!S.auto;$("autoSpk").onchange=e=>{S.auto=e.target.checked;save()};
+buildQueue();decksUI();next();
+}
+</script>
+</body>
+</html>
