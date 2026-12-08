@@ -1,7 +1,7 @@
 """Konstanten des Tango-Nikki-Bausteins."""
 
 DOMAIN = "tango_nikki"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 API_VERSION = 1
 APP_NAME = "tango-nikki-server"
 

@@ -1,5 +1,10 @@
 # Änderungsprotokoll
 
+## 0.2.1 – 2026-12-08
+
+* Vorlesen robuster: kein Abbrechen direkt vor dem Sprechen mehr (Safari/Chrome verschluckten dabei die Ausgabe), angehaltene Sprachausgabe wird fortgesetzt.
+* Kommt kein Ton, zeigt die App jetzt einen Hinweis: fehlende japanische Stimme, Lautlos-Schalter oder die Fehlermeldung des Browsers.
+
 ## 0.2.0 – 2026-12-08
 
 * App v0.4: Abgleich mit dem Home Assistant. Einmal anmelden (oder Zugang mit Einladungscode anlegen), danach gleicht die App beim Öffnen und kurz nach jeder Antwort ab.
